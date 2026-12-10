@@ -1,92 +1,523 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Lenny's Wheel Tracker</title>
-<meta name="claude:search" content="A roulette spin tracker for the single-zero wheel in Rob Run. Log each spin by tapping the number, then see color and dozen counts against the expected odds, hot and cold numbers, streaks, and a chi-square bias test. Includes a target-odds calculator and a Martingale simulator. Looks like a dark casino felt table with brass accents.">
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<style>
-/* Layout: felt table — number board + log on the left, live stats on the right, math tools below. Single dark look by choice. */
-:root{
-  --bg:#0d241d; --panel:#123227; --panel2:#0f2b22; --line:#245241;
-  --fg:#e9f1ec; --muted:#9bb8a9; --brass:#dcb75e; --brass-dim:#8a7236;
-  --red:#c9343e; --blk:#1b1f1e; --zero:#1e9a55; --good:#5fd394; --bad:#ff8a80;
-  --f-display:"Chakra Petch", "Arial Narrow", system-ui, sans-serif;
-  --f-body:"IBM Plex Sans", system-ui, -apple-system, sans-serif;
-  --f-mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
-  color-scheme:dark;
-}
-*{box-sizing:border-box}
-body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5;
-  background-image:radial-gradient(ellipse at 50% -10%, #1a4535 0%, transparent 60%);}
-.wrap{max-width:1180px;margin:0 auto;padding-block:28px 60px;
-  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));
-  display:flex;flex-direction:column;gap:22px}
-header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
-h1{font-family:var(--f-display);font-weight:700;font-size:clamp(26px,4vw,36px);letter-spacing:.02em;margin:0;line-height:1.1;text-wrap:balance}
-h1 span{color:var(--brass)}
-.sub{color:var(--muted);margin:4px 0 0;max-width:62ch}
-.edge{font-family:var(--f-mono);font-size:12px;color:var(--brass);border:1px solid var(--brass-dim);padding:6px 10px;border-radius:4px;white-space:nowrap}
-h2{font-family:var(--f-display);font-weight:500;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin:0}
-.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px}
-@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.between{justify-content:space-between}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="A single-zero roulette spin tracker and probability simulator.">
+  <title>Lenny's Wheel Tracker</title>
 
-/* board */
-.board{display:grid;grid-template-columns:44px repeat(12,minmax(0,1fr));grid-template-rows:repeat(3,44px);gap:4px}
-.n{border:0;border-radius:4px;color:#fff;font-family:var(--f-mono);font-weight:500;font-size:15px;cursor:pointer;transition:transform .08s, filter .15s;position:relative;min-width:0;padding:0}
-.n:hover{filter:brightness(1.25)} .n:active{transform:scale(.94)}
-.n:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
-.n.r{background:var(--red)} .n.b{background:var(--blk);box-shadow:inset 0 0 0 1px #3a4542} .n.z{background:var(--zero);grid-row:1 / span 3}
-.n .c{position:absolute;top:1px;right:3px;font-size:9px;opacity:.75}
-@media (max-width:520px){.board{grid-template-columns:32px repeat(12,minmax(0,1fr));grid-template-rows:repeat(3,38px);gap:3px}.n{font-size:12px}.n .c{display:none}}
-.btn{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:8px 12px;font:500 13px var(--f-body);cursor:pointer}
-.btn:hover{border-color:var(--brass-dim)}
-.btn.primary{background:var(--brass);color:#1d1606;border-color:var(--brass)}
-.btn.danger{color:var(--bad)}
-.recent{display:flex;gap:5px;overflow-x:auto;padding-bottom:4px;min-height:36px}
-.chip{flex:0 0 auto;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:500 13px var(--f-mono);color:#fff}
-.chip.r{background:var(--red)} .chip.b{background:var(--blk);box-shadow:inset 0 0 0 1px #3a4542} .chip.z{background:var(--zero)}
-.chip:first-child{box-shadow:0 0 0 2px var(--brass)}
-.note{font-size:13px;color:var(--muted);margin:0}
-.badge{font:500 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:3px;background:#2b2a12;color:var(--brass);border:1px solid var(--brass-dim)}
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 
-/* stats */
-.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.kpi{background:var(--panel2);border-radius:6px;padding:10px 12px}
-.kpi .v{font:500 22px var(--f-mono);font-variant-numeric:tabular-nums}
-.kpi .l{font-size:12px;color:var(--muted)}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{text-align:right;padding:6px 6px;border-bottom:1px solid var(--line);font-size:13px}
-th:first-child,td:first-child{text-align:left}
-th{font-weight:500;color:var(--muted);font-size:12px}
-td{font-family:var(--f-mono)}
-.pos{color:var(--good)} .neg{color:var(--bad)}
-.bars{display:grid;grid-template-columns:repeat(37,minmax(0,1fr));gap:2px;align-items:end;height:110px;border-bottom:1px solid var(--line);position:relative}
-.bar{border-radius:2px 2px 0 0;min-height:1px}
-.bar.r{background:var(--red)} .bar.b{background:#58625f} .bar.z{background:var(--zero)}
-.expline{position:absolute;left:0;right:0;border-top:1px dashed var(--brass);pointer-events:none}
-.barlab{display:grid;grid-template-columns:repeat(37,minmax(0,1fr));gap:2px;font:9px var(--f-mono);color:var(--muted);text-align:center}
-.barlab span:nth-child(even){visibility:hidden}
-.verdict{border-left:3px solid var(--brass);padding:8px 12px;background:var(--panel2);border-radius:0 6px 6px 0;font-size:14px}
-.hc{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.hc div{min-width:0}
-.hc .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+  <style>
+    :root {
+      --bg: #0d241d;
+      --panel: #123227;
+      --panel2: #0f2b22;
+      --line: #245241;
+      --fg: #e9f1ec;
+      --muted: #9bb8a9;
+      --brass: #dcb75e;
+      --brass-dim: #8a7236;
+      --red: #c9343e;
+      --blk: #1b1f1e;
+      --zero: #1e9a55;
+      --good: #5fd394;
+      --bad: #ff8a80;
 
-/* tools */
-.tabs{display:flex;gap:6px;flex-wrap:wrap}
-.tab{background:none;border:1px solid var(--line);color:var(--muted);padding:8px 14px;border-radius:20px;cursor:pointer;font:500 13px var(--f-body)}
-.tab[aria-selected="true"]{background:var(--brass);color:#1d1606;border-color:var(--brass)}
-.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
-input,select{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:8px 10px;font:14px var(--f-mono);width:100%;min-width:0}
-.results{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
-canvas{width:100%;height:220px;display:block;background:var(--panel2);border-radius:6px}
-.theory{font-size:14px;color:var(--muted);max-width:75ch}
-.theory b{color:var(--fg);font-weight:600}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
-</style>
+      --f-display: "Chakra Petch", "Arial Narrow", system-ui, sans-serif;
+      --f-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+      --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+      color-scheme: dark;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    *, *::before, *::after {
+      box-sizing: inherit;
+    }
+
+    html {
+      scroll-padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      background-image: radial-gradient(ellipse at 50% -10%, #1a4535 0%, transparent 60%);
+      color: var(--fg);
+      font-family: var(--f-body);
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    /* Layout */
+    .wrap {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding-block: 28px 60px;
+      padding-left: max(16px, env(safe-area-inset-left, 0px));
+      padding-right: max(16px, env(safe-area-inset-right, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    h1 {
+      font-family: var(--f-display);
+      font-weight: 700;
+      font-size: clamp(26px, 4vw, 36px);
+      letter-spacing: 0.02em;
+      margin: 0;
+      line-height: 1.1;
+      text-wrap: balance;
+    }
+
+    h1 span {
+      color: var(--brass);
+    }
+
+    .sub {
+      color: var(--muted);
+      margin: 4px 0 0;
+      max-width: 62ch;
+    }
+
+    .edge {
+      font-family: var(--f-mono);
+      font-size: 12px;
+      color: var(--brass);
+      border: 1px solid var(--brass-dim);
+      padding: 6px 10px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    h2 {
+      font-family: var(--f-display);
+      font-weight: 500;
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--brass);
+      margin: 0;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      gap: 22px;
+    }
+
+    @media (max-width: 860px) {
+      .grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .between {
+      justify-content: space-between;
+    }
+
+    /* Roulette Board */
+    .board {
+      display: grid;
+      grid-template-columns: 44px repeat(12, minmax(0, 1fr));
+      grid-template-rows: repeat(3, 44px);
+      gap: 4px;
+    }
+
+    .n {
+      border: 0;
+      border-radius: 4px;
+      color: #fff;
+      font-family: var(--f-mono);
+      font-weight: 500;
+      font-size: 15px;
+      cursor: pointer;
+      transition: transform 0.08s, filter 0.15s;
+      position: relative;
+      min-width: 0;
+      padding: 0;
+    }
+
+    .n:hover {
+      filter: brightness(1.25);
+    }
+
+    .n:active {
+      transform: scale(0.94);
+    }
+
+    .n:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--brass);
+      outline-offset: 2px;
+    }
+
+    .n.r {
+      background: var(--red);
+    }
+
+    .n.b {
+      background: var(--blk);
+      box-shadow: inset 0 0 0 1px #3a4542;
+    }
+
+    .n.z {
+      background: var(--zero);
+      grid-row: 1 / span 3;
+    }
+
+    .n .c {
+      position: absolute;
+      top: 1px;
+      right: 3px;
+      font-size: 9px;
+      opacity: 0.75;
+    }
+
+    @media (max-width: 520px) {
+      .board {
+        grid-template-columns: 32px repeat(12, minmax(0, 1fr));
+        grid-template-rows: repeat(3, 38px);
+        gap: 3px;
+      }
+      .n {
+        font-size: 12px;
+      }
+      .n .c {
+        display: none;
+      }
+    }
+
+    /* Buttons & Badges */
+    .btn {
+      background: var(--panel2);
+      color: var(--fg);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 8px 12px;
+      font: 500 13px var(--f-body);
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      border-color: var(--brass-dim);
+    }
+
+    .btn.primary {
+      background: var(--brass);
+      color: #1d1606;
+      border-color: var(--brass);
+    }
+
+    .btn.danger {
+      color: var(--bad);
+    }
+
+    .recent {
+      display: flex;
+      gap: 5px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      min-height: 36px;
+    }
+
+    .chip {
+      flex: 0 0 auto;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font: 500 13px var(--f-mono);
+      color: #fff;
+    }
+
+    .chip.r {
+      background: var(--red);
+    }
+
+    .chip.b {
+      background: var(--blk);
+      box-shadow: inset 0 0 0 1px #3a4542;
+    }
+
+    .chip.z {
+      background: var(--zero);
+    }
+
+    .chip:first-child {
+      box-shadow: 0 0 0 2px var(--brass);
+    }
+
+    .note {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .badge {
+      font: 500 11px var(--f-mono);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 3px 7px;
+      border-radius: 3px;
+      background: #2b2a12;
+      color: var(--brass);
+      border: 1px solid var(--brass-dim);
+    }
+
+    /* Statistics & Charts */
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .kpi {
+      background: var(--panel2);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+
+    .kpi .v {
+      font: 500 22px var(--f-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi .l {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th, td {
+      text-align: right;
+      padding: 6px;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+    }
+
+    th:first-child, td:first-child {
+      text-align: left;
+    }
+
+    th {
+      font-weight: 500;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    td {
+      font-family: var(--f-mono);
+    }
+
+    .pos {
+      color: var(--good);
+    }
+
+    .neg {
+      color: var(--bad);
+    }
+
+    .bars {
+      display: grid;
+      grid-template-columns: repeat(37, minmax(0, 1fr));
+      gap: 2px;
+      align-items: end;
+      height: 110px;
+      border-bottom: 1px solid var(--line);
+      position: relative;
+    }
+
+    .bar {
+      border-radius: 2px 2px 0 0;
+      min-height: 1px;
+    }
+
+    .bar.r {
+      background: var(--red);
+    }
+
+    .bar.b {
+      background: #58625f;
+    }
+
+    .bar.z {
+      background: var(--zero);
+    }
+
+    .expline {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: 1px dashed var(--brass);
+      pointer-events: none;
+    }
+
+    .barlab {
+      display: grid;
+      grid-template-columns: repeat(37, minmax(0, 1fr));
+      gap: 2px;
+      font: 9px var(--f-mono);
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .barlab span:nth-child(even) {
+      visibility: hidden;
+    }
+
+    .verdict {
+      border-left: 3px solid var(--brass);
+      padding: 8px 12px;
+      background: var(--panel2);
+      border-radius: 0 6px 6px 0;
+      font-size: 14px;
+    }
+
+    .hc {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .hc div {
+      min-width: 0;
+    }
+
+    .hc .chips {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+
+    /* Simulation Tools */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tab {
+      background: none;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 20px;
+      cursor: pointer;
+      font: 500 13px var(--f-body);
+    }
+
+    .tab[aria-selected="true"] {
+      background: var(--brass);
+      color: #1d1606;
+      border-color: var(--brass);
+    }
+
+    .form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    input, select {
+      background: var(--panel2);
+      color: var(--fg);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 8px 10px;
+      font: 14px var(--f-mono);
+      width: 100%;
+      min-width: 0;
+    }
+
+    .results {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+
+    canvas {
+      width: 100%;
+      height: 220px;
+      display: block;
+      background: var(--panel2);
+      border-radius: 6px;
+    }
+
+    .theory {
+      font-size: 14px;
+      color: var(--muted);
+      max-width: 75ch;
+    }
+
+    .theory b {
+      color: var(--fg);
+      font-weight: 600;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
 
 <div class="wrap">
   <header>
@@ -98,87 +529,147 @@ canvas{width:100%;height:220px;display:block;background:var(--panel2);border-rad
   </header>
 
   <div class="grid">
+    <!-- Left Column: Input & Frequency Bar Chart -->
     <section class="panel" aria-labelledby="h-log">
-      <div class="row between"><h2 id="h-log">Log a spin</h2><span class="badge" id="exampleBadge" hidden>Example spins</span></div>
-      <div class="board" id="board" role="group" aria-label="Roulette numbers"></div>
-      <div class="row">
-        <button class="btn" id="undo">Undo last</button>
-        <button class="btn danger" id="clear">Clear all</button>
-        <span id="confirmWrap" hidden class="row"><span class="note">Delete every logged spin?</span><button class="btn danger" id="confirmYes">Yes, clear</button><button class="btn" id="confirmNo">Keep</button></span>
+      <div class="row between">
+        <h2 id="h-log">Log a spin</h2>
+        <span class="badge" id="exampleBadge" hidden>Example spins</span>
       </div>
+
+      <div class="board" id="board" role="group" aria-label="Roulette numbers"></div>
+
+      <div class="row">
+        <button class="btn" id="undo" type="button">Undo last</button>
+        <button class="btn danger" id="clear" type="button">Clear all</button>
+        <span id="confirmWrap" hidden class="row">
+          <span class="note">Delete every logged spin?</span>
+          <button class="btn danger" id="confirmYes" type="button">Yes, clear</button>
+          <button class="btn" id="confirmNo" type="button">Keep</button>
+        </span>
+      </div>
+
       <div>
-        <div class="row between" style="margin-bottom:6px"><h2>Recent</h2><span class="note" id="recentNote"></span></div>
+        <div class="row between" style="margin-bottom: 6px">
+          <h2>Recent</h2>
+          <span class="note" id="recentNote"></span>
+        </div>
         <div class="recent" id="recent" aria-live="polite"></div>
       </div>
+
       <p class="note" id="exampleNote" hidden>These 80 spins are random examples so you can see how the page works. Press Clear all, then tap each number as it lands in-game. Your log stays in this browser.</p>
 
       <div>
-        <h2 style="margin-bottom:8px">Every number vs. expected</h2>
-        <div class="bars" id="bars"><div class="expline" id="expline"></div></div>
+        <h2 style="margin-bottom: 8px">Every number vs. expected</h2>
+        <div class="bars" id="bars">
+          <div class="expline" id="expline"></div>
+        </div>
         <div class="barlab" id="barlab"></div>
-        <p class="note" style="margin-top:6px">Dashed line = how often each number should land (1 in 37). Short-run gaps are normal noise.</p>
+        <p class="note" style="margin-top: 6px">Dashed line = how often each number should land (1 in 37). Short-run gaps are normal noise.</p>
       </div>
     </section>
 
+    <!-- Right Column: Breakdowns & Chi-Square Test -->
     <section class="panel" aria-labelledby="h-stats">
       <h2 id="h-stats">What the wheel did</h2>
+
       <div class="kpis">
-        <div class="kpi"><div class="v" id="kSpins">0</div><div class="l">spins logged</div></div>
-        <div class="kpi"><div class="v" id="kStreak">–</div><div class="l">longest color streak</div></div>
-        <div class="kpi"><div class="v" id="kZero">–</div><div class="l">spins since 0</div></div>
+        <div class="kpi">
+          <div class="v" id="kSpins">0</div>
+          <div class="l">spins logged</div>
+        </div>
+        <div class="kpi">
+          <div class="v" id="kStreak">–</div>
+          <div class="l">longest color streak</div>
+        </div>
+        <div class="kpi">
+          <div class="v" id="kZero">–</div>
+          <div class="l">spins since 0</div>
+        </div>
       </div>
-      <div style="overflow-x:auto">
+
+      <div style="overflow-x: auto">
         <table>
-          <thead><tr><th>Outcome</th><th>Hit</th><th>Actual</th><th>Expected</th><th>Diff</th></tr></thead>
+          <thead>
+            <tr>
+              <th>Outcome</th>
+              <th>Hit</th>
+              <th>Actual</th>
+              <th>Expected</th>
+              <th>Diff</th>
+            </tr>
+          </thead>
           <tbody id="tbl"></tbody>
         </table>
       </div>
+
       <div class="hc">
-        <div><h2>Hot</h2><div class="chips" id="hot"></div></div>
-        <div><h2>Cold</h2><div class="chips" id="cold"></div></div>
+        <div>
+          <h2>Hot</h2>
+          <div class="chips" id="hot"></div>
+        </div>
+        <div>
+          <h2>Cold</h2>
+          <div class="chips" id="cold"></div>
+        </div>
       </div>
+
       <div>
-        <h2 style="margin-bottom:8px">Is the wheel biased?</h2>
+        <h2 style="margin-bottom: 8px">Is the wheel biased?</h2>
         <div class="verdict" id="verdict"></div>
-        <p class="note" style="margin-top:6px">Chi-square goodness-of-fit test on all 37 numbers. It needs about 185+ spins to mean anything, and even a "suspicious" result is usually luck.</p>
+        <p class="note" style="margin-top: 6px">Chi-square goodness-of-fit test on all 37 numbers. It needs about 185+ spins to mean anything, and even a "suspicious" result is usually luck.</p>
       </div>
     </section>
   </div>
 
+  <!-- Bottom Section: Math & Simulators -->
   <section class="panel" aria-labelledby="h-tools">
-    <div class="row between"><h2 id="h-tools">Run the math</h2>
+    <div class="row between">
+      <h2 id="h-tools">Run the math</h2>
       <div class="tabs" role="tablist">
-        <button class="tab" role="tab" aria-selected="true" data-tab="target" id="tab-target">Reach a target</button>
-        <button class="tab" role="tab" aria-selected="false" data-tab="mart" id="tab-mart">Martingale test</button>
-        <button class="tab" role="tab" aria-selected="false" data-tab="theory" id="tab-theory">Why it can't be beaten</button>
+        <button class="tab" role="tab" aria-selected="true" data-tab="target" id="tab-target" type="button">Reach a target</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="mart" id="tab-mart" type="button">Martingale test</button>
+        <button class="tab" role="tab" aria-selected="false" data-tab="theory" id="tab-theory" type="button">Why it can't be beaten</button>
       </div>
     </div>
 
+    <!-- Tab 1: Target Simulator -->
     <div data-pane="target">
-      <p class="note" style="margin-bottom:12px">You have a bankroll and want to reach a goal before going broke. Compares betting a fixed chip each spin vs. "bold play" (betting just enough to hit the goal in one win). 10,000 simulated sessions.</p>
+      <p class="note" style="margin-bottom: 12px">You have a bankroll and want to reach a goal before going broke. Compares betting a fixed chip each spin vs. "bold play" (betting just enough to hit the goal in one win). 10,000 simulated sessions.</p>
       <div class="form">
         <label for="tBank">Starting cash<input id="tBank" type="number" min="1" value="100000"></label>
         <label for="tGoal">Goal<input id="tGoal" type="number" min="1" value="200000"></label>
         <label for="tBet">Fixed bet per spin<input id="tBet" type="number" min="1" value="5000"></label>
-        <label for="tType">Bet on<select id="tType"><option value="red">Red / Black (pays 1:1)</option><option value="dozen">A dozen (pays 2:1)</option><option value="single">Single number (pays 35:1)</option></select></label>
+        <label for="tType">Bet on
+          <select id="tType">
+            <option value="red">Red / Black (pays 1:1)</option>
+            <option value="dozen">A dozen (pays 2:1)</option>
+            <option value="single">Single number (pays 35:1)</option>
+          </select>
+        </label>
       </div>
-      <div class="row" style="margin:12px 0"><button class="btn primary" id="runTarget">Simulate</button></div>
+      <div class="row" style="margin: 12px 0">
+        <button class="btn primary" id="runTarget" type="button">Simulate</button>
+      </div>
       <div class="results" id="tOut"></div>
     </div>
 
+    <!-- Tab 2: Martingale Simulator -->
     <div data-pane="mart" hidden>
-      <p class="note" style="margin-bottom:12px">Double your bet on red after every loss and reset after a win. 2,000 players each play the session. The chart shows 30 of them.</p>
+      <p class="note" style="margin-bottom: 12px">Double your bet on red after every loss and reset after a win. 2,000 players each play the session. The chart shows 30 of them.</p>
       <div class="form">
         <label for="mBank">Starting cash<input id="mBank" type="number" min="1" value="100000"></label>
         <label for="mBase">Base bet<input id="mBase" type="number" min="1" value="1000"></label>
         <label for="mMax">Table max bet<input id="mMax" type="number" min="1" value="100000"></label>
         <label for="mSpins">Spins per player<input id="mSpins" type="number" min="10" max="5000" value="500"></label>
       </div>
-      <div class="row" style="margin:12px 0"><button class="btn primary" id="runMart">Simulate</button></div>
+      <div class="row" style="margin: 12px 0">
+        <button class="btn primary" id="runMart" type="button">Simulate</button>
+      </div>
       <div class="results" id="mOut"></div>
-      <canvas id="mChart" width="1100" height="220" aria-label="Sample Martingale bankroll paths" style="margin-top:12px"></canvas>
+      <canvas id="mChart" width="1100" height="220" aria-label="Sample Martingale bankroll paths" style="margin-top: 12px"></canvas>
     </div>
 
+    <!-- Tab 3: Theory -->
     <div data-pane="theory" hidden class="theory">
       <p><b>Expected value.</b> Every bet on a single-zero wheel loses 1/37 of the stake on average. Red: 18/37 × 1 − 19/37 × 1 = −0.027. Single number: 1/37 × 35 − 36/37 × 1 = −0.027. Same edge everywhere.</p>
       <p><b>Independence.</b> The wheel has no memory. After ten reds in a row, red is still 18/37 = 48.65%. "Hot" and "cold" numbers describe the past, not the future.</p>
@@ -191,129 +682,485 @@ canvas{width:100%;height:220px;display:block;background:var(--panel2);border-rad
 </div>
 
 <script>
-(function(){
-  const REDS=new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
-  const col=n=>n===0?'z':(REDS.has(n)?'r':'b');
-  const KEY='lenny-wheel-spins-v1';
-  let spins=[], isExample=false;
+  (function () {
+    const REDS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+    const STORAGE_KEY = 'lenny-wheel-spins-v1';
 
-  function load(){
-    try{const raw=localStorage.getItem(KEY); if(raw){const d=JSON.parse(raw); if(Array.isArray(d.spins)){spins=d.spins;isExample=!!d.example;return;}}}catch(e){}
-    spins=[];for(let i=0;i<80;i++)spins.push(Math.floor(Math.random()*37));isExample=true;
-  }
-  function save(){try{localStorage.setItem(KEY,JSON.stringify({spins,example:isExample}))}catch(e){}}
+    let spins = [];
+    let isExample = false;
 
-  // board
-  const board=document.getElementById('board');
-  const z=document.createElement('button');z.className='n z';z.textContent='0';z.dataset.n=0;z.setAttribute('aria-label','Log 0');board.appendChild(z);
-  for(let row=0;row<3;row++){for(let c=0;c<12;c++){const n=c*3+(3-row);const b=document.createElement('button');b.className='n '+col(n);b.dataset.n=n;b.setAttribute('aria-label','Log '+n);b.innerHTML=n+'<span class="c" data-c="'+n+'"></span>';b.style.gridRow=row+1;b.style.gridColumn=c+2;board.appendChild(b);}}
-  board.addEventListener('click',e=>{const b=e.target.closest('.n');if(!b)return;if(isExample){spins=[];isExample=false;}spins.push(+b.dataset.n);save();render();});
-  document.getElementById('undo').onclick=()=>{spins.pop();save();render();};
-  const cw=document.getElementById('confirmWrap');
-  document.getElementById('clear').onclick=()=>{cw.hidden=false;};
-  document.getElementById('confirmNo').onclick=()=>{cw.hidden=true;};
-  document.getElementById('confirmYes').onclick=()=>{spins=[];isExample=false;save();cw.hidden=true;render();};
+    const getColor = (n) => (n === 0 ? 'z' : REDS.has(n) ? 'r' : 'b');
+    const formatPct = (x) => (x * 100).toFixed(1) + '%';
+    const formatNum = (x) => Math.round(x).toLocaleString('en-US');
 
-  // math
-  function gammaln(x){const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,0.1208650973866179e-2,-0.5395239384953e-5];let y=x,t=x+5.5;t-=(x+.5)*Math.log(t);let s=1.000000000190015;for(const v of c)s+=v/++y;return -t+Math.log(2.5066282746310005*s/x);}
-  function gammaQ(a,x){if(x<=0)return 1;if(x<a+1){let sum=1/a,del=sum,ap=a;for(let i=0;i<500;i++){ap++;del*=x/ap;sum+=del;if(Math.abs(del)<Math.abs(sum)*1e-12)break;}return 1-sum*Math.exp(-x+a*Math.log(x)-gammaln(a));}
-    let b=x+1-a,c=1e300,d=1/b,h=d;for(let i=1;i<500;i++){const an=-i*(i-a);b+=2;d=an*d+b;if(Math.abs(d)<1e-300)d=1e-300;c=b+an/c;if(Math.abs(c)<1e-300)c=1e-300;d=1/d;const del=d*c;h*=del;if(Math.abs(del-1)<1e-12)break;}return Math.exp(-x+a*Math.log(x)-gammaln(a))*h;}
-  const pct=x=>(x*100).toFixed(1)+'%';
-  const fmt=x=>Math.round(x).toLocaleString('en-US');
+    /* --- Persistence --- */
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          if (Array.isArray(data.spins)) {
+            spins = data.spins;
+            isExample = !!data.example;
+            return;
+          }
+        }
+      } catch (e) {
+        // Ignore storage read errors
+      }
+      spins = Array.from({ length: 80 }, () => Math.floor(Math.random() * 37));
+      isExample = true;
+    }
 
-  function render(){
-    const n=spins.length;
-    document.getElementById('exampleBadge').hidden=!isExample;
-    document.getElementById('exampleNote').hidden=!isExample;
-    const counts=new Array(37).fill(0);spins.forEach(s=>counts[s]++);
-    document.querySelectorAll('.n .c').forEach(el=>{const k=+el.dataset.c;el.textContent=counts[k]||'';});
-    // recent
-    const rec=document.getElementById('recent');rec.innerHTML='';
-    spins.slice(-30).reverse().forEach(s=>{const d=document.createElement('div');d.className='chip '+col(s);d.textContent=s;rec.appendChild(d);});
-    if(!n)rec.innerHTML='<span class="note">No spins yet. Tap a number on the board when the ball lands.</span>';
-    document.getElementById('recentNote').textContent=n?('last '+Math.min(30,n)+', newest first'):'';
-    // kpis
-    document.getElementById('kSpins').textContent=n;
-    let best=0,cur=0,prev=null;spins.forEach(s=>{const c=col(s);if(c!=='z'&&c===prev){cur++;}else{cur=c==='z'?0:1;}prev=c==='z'?null:c;best=Math.max(best,cur);});
-    document.getElementById('kStreak').textContent=n?best:'–';
-    const lz=spins.lastIndexOf(0);document.getElementById('kZero').textContent=n?(lz<0?n+'+':n-1-lz):'–';
-    // table
-    const groups=[
-      ['Red',s=>col(s)==='r',18],['Black',s=>col(s)==='b',18],['Zero',s=>s===0,1],
-      ['Odd',s=>s>0&&s%2===1,18],['Even',s=>s>0&&s%2===0,18],
-      ['1–18',s=>s>=1&&s<=18,18],['19–36',s=>s>=19,18],
-      ['1st dozen',s=>s>=1&&s<=12,12],['2nd dozen',s=>s>=13&&s<=24,12],['3rd dozen',s=>s>=25,12]];
-    document.getElementById('tbl').innerHTML=groups.map(([name,f,k])=>{const h=spins.filter(f).length;const a=n?h/n:0,e=k/37,d=a-e;
-      return '<tr><td>'+name+'</td><td>'+h+'</td><td>'+(n?pct(a):'–')+'</td><td>'+pct(e)+'</td><td class="'+(!n?'':d>=0?'pos':'neg')+'">'+(n?(d>=0?'+':'')+(d*100).toFixed(1):'–')+'</td></tr>';}).join('');
-    // bars
-    const bars=document.getElementById('bars');bars.querySelectorAll('.bar').forEach(b=>b.remove());
-    const exp=n/37,max=Math.max(exp*1.6,...counts,1);
-    counts.forEach((c,i)=>{const b=document.createElement('div');b.className='bar '+col(i);b.style.height=(c/max*100)+'%';b.title=i+': '+c+' hits';bars.appendChild(b);});
-    document.getElementById('expline').style.bottom=(exp/max*100)+'%';
-    document.getElementById('barlab').innerHTML=counts.map((_,i)=>'<span>'+i+'</span>').join('');
-    // hot/cold
-    const order=counts.map((c,i)=>[i,c]).sort((a,b)=>b[1]-a[1]);
-    const chip=([i,c])=>'<div class="chip '+col(i)+'" title="'+c+' hits">'+i+'</div>';
-    document.getElementById('hot').innerHTML=n?order.slice(0,5).map(chip).join(''):'<span class="note">–</span>';
-    document.getElementById('cold').innerHTML=n?order.slice(-5).reverse().map(chip).join(''):'<span class="note">–</span>';
-    // chi-square
-    const v=document.getElementById('verdict');
-    if(n<37){v.textContent='Log at least 37 spins to run the test ('+n+' so far).';}
-    else{let chi=0;counts.forEach(c=>chi+=(c-exp)**2/exp);const p=gammaQ(18,chi/2);
-      let msg='χ² = '+chi.toFixed(1)+' on 36 degrees of freedom, p = '+p.toFixed(3)+'. ';
-      if(n<185)msg+='Too few spins for a reliable answer, but so far ';
-      msg+= p<0.01?'the spread is unusual. Keep logging: with real bias it stays low, with luck it drifts back up. Either way it does not tell you the next number.':'this looks exactly like a fair random wheel. Hot and cold numbers here are just noise.';
-      v.textContent=msg;}
-  }
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ spins, example: isExample }));
+      } catch (e) {
+        // Ignore storage write errors
+      }
+    }
 
-  // tabs
-  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.setAttribute('aria-selected',x===t));document.querySelectorAll('[data-pane]').forEach(p=>p.hidden=p.dataset.pane!==t.dataset.tab);});
+    /* --- Roulette Board Setup --- */
+    const board = document.getElementById('board');
+    const zeroBtn = document.createElement('button');
+    zeroBtn.type = 'button';
+    zeroBtn.className = 'n z';
+    zeroBtn.textContent = '0';
+    zeroBtn.dataset.n = 0;
+    zeroBtn.setAttribute('aria-label', 'Log 0');
+    board.appendChild(zeroBtn);
 
-  // target sim
-  const TYPES={red:[18/37,1],dozen:[12/37,2],single:[1/37,35]};
-  function session(bank,goal,bet,type,bold){const [p,pay]=TYPES[type];let spinsN=0;
-    while(bank>0&&bank<goal&&spinsN<200000){let stake=bold?Math.min(bank,Math.ceil((goal-bank)/pay)):Math.min(bet,bank);
-      if(Math.random()<p)bank+=stake*pay;else bank-=stake;spinsN++;}
-    return [bank>=goal,spinsN];}
-  document.getElementById('runTarget').onclick=()=>{
-    const bank=+document.getElementById('tBank').value,goal=+document.getElementById('tGoal').value,bet=+document.getElementById('tBet').value,type=document.getElementById('tType').value;
-    const out=document.getElementById('tOut');
-    if(!(bank>0&&goal>bank&&bet>0)){out.innerHTML='<p class="note">Goal must be bigger than starting cash, and all amounts above 0.</p>';return;}
-    const T=10000;let wf=0,sf=0,wb=0,sb=0;
-    for(let i=0;i<T;i++){const a=session(bank,goal,bet,type,false);wf+=a[0];sf+=a[1];const b=session(bank,goal,bet,type,true);wb+=b[0];sb+=b[1];}
-    let exact='';
-    if(type==='red'&&bank%bet===0&&goal%bet===0){const r=19/18,i=bank/bet,N=goal/bet;exact='<div class="kpi"><div class="v">'+pct((1-r**i)/(1-r**N))+'</div><div class="l">exact gambler\'s-ruin formula (flat)</div></div>';}
-    out.innerHTML='<div class="kpi"><div class="v">'+pct(wf/T)+'</div><div class="l">reach goal with flat '+fmt(bet)+' bets · avg '+fmt(sf/T)+' spins</div></div>'+
-      '<div class="kpi"><div class="v pos">'+pct(wb/T)+'</div><div class="l">reach goal with bold play · avg '+(sb/T).toFixed(1)+' spins</div></div>'+exact+
-      '<div class="kpi"><div class="v">'+pct(bank/goal)+'</div><div class="l">what a fair game (no zero) would give you</div></div>';
-  };
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 12; col++) {
+        const num = col * 3 + (3 - row);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'n ' + getColor(num);
+        btn.dataset.n = num;
+        btn.setAttribute('aria-label', 'Log ' + num);
+        btn.innerHTML = `${num}<span class="c" data-c="${num}"></span>`;
+        btn.style.gridRow = row + 1;
+        btn.style.gridColumn = col + 2;
+        board.appendChild(btn);
+      }
+    }
 
-  // martingale
-  document.getElementById('runMart').onclick=()=>{
-    const B=+document.getElementById('mBank').value,base=+document.getElementById('mBase').value,M=+document.getElementById('mMax').value,S=Math.min(5000,+document.getElementById('mSpins').value);
-    const out=document.getElementById('mOut');
-    if(!(B>0&&base>0&&M>=base&&S>0)){out.innerHTML='<p class="note">Check the numbers: table max must be at least the base bet.</p>';return;}
-    const P=2000,p=18/37;let busted=0,up=0,sum=0,paths=[];
-    for(let k=0;k<P;k++){let bank=B,bet=base,path=k<30?[bank]:null;
-      for(let s=0;s<S&&bank>0;s++){let stake=Math.min(bet,bank,M);if(Math.random()<p){bank+=stake;bet=base;}else{bank-=stake;bet*=2;if(bet>M)bet=base;}if(path)path.push(bank);}
-      if(bank<=0)busted++;if(bank>B)up++;sum+=bank;if(path)paths.push(path);}
-    const avg=sum/P-B;
-    out.innerHTML='<div class="kpi"><div class="v pos">'+pct(up/P)+'</div><div class="l">ended ahead</div></div>'+
-      '<div class="kpi"><div class="v neg">'+pct(busted/P)+'</div><div class="l">went completely broke</div></div>'+
-      '<div class="kpi"><div class="v '+(avg>=0?'pos':'neg')+'">'+(avg>=0?'+':'')+fmt(avg)+'</div><div class="l">average result per player</div></div>';
-    drawPaths(paths,B);
-  };
-  function drawPaths(paths,B){const cv=document.getElementById('mChart'),ctx=cv.getContext('2d');const w=cv.width,h=cv.height,pad=8;
-    ctx.clearRect(0,0,w,h);let mx=B*1.2;paths.forEach(p=>p.forEach(v=>{if(v>mx)mx=v;}));const L=Math.max(...paths.map(p=>p.length));
-    const X=i=>pad+i/(L-1||1)*(w-2*pad),Y=v=>h-pad-v/mx*(h-2*pad);
-    ctx.strokeStyle='#dcb75e';ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(pad,Y(B));ctx.lineTo(w-pad,Y(B));ctx.stroke();ctx.setLineDash([]);
-    ctx.fillStyle='#9bb8a9';ctx.font='12px IBM Plex Mono, monospace';ctx.fillText('start '+fmt(B),pad+4,Y(B)-6);
-    paths.forEach(p=>{const end=p[p.length-1];ctx.strokeStyle=end<=0?'rgba(255,138,128,.75)':end>B?'rgba(95,211,148,.6)':'rgba(233,241,236,.35)';ctx.lineWidth=1.3;ctx.beginPath();p.forEach((v,i)=>i?ctx.lineTo(X(i),Y(v)):ctx.moveTo(X(i),Y(v)));ctx.stroke();});}
+    board.addEventListener('click', (e) => {
+      const btn = e.target.closest('.n');
+      if (!btn) return;
+      if (isExample) {
+        spins = [];
+        isExample = false;
+      }
+      spins.push(Number(btn.dataset.n));
+      saveState();
+      render();
+    });
 
-  load();render();
-  document.getElementById('runTarget').click();
-  document.getElementById('runMart').click();
-})();
+    document.getElementById('undo').addEventListener('click', () => {
+      spins.pop();
+      saveState();
+      render();
+    });
+
+    const confirmWrap = document.getElementById('confirmWrap');
+    document.getElementById('clear').addEventListener('click', () => {
+      confirmWrap.hidden = false;
+    });
+    document.getElementById('confirmNo').addEventListener('click', () => {
+      confirmWrap.hidden = true;
+    });
+    document.getElementById('confirmYes').addEventListener('click', () => {
+      spins = [];
+      isExample = false;
+      saveState();
+      confirmWrap.hidden = true;
+      render();
+    });
+
+    /* --- Statistical Math Helpers (Incomplete Gamma for Chi-Square) --- */
+    function gammaln(x) {
+      const c = [
+        76.18009172947146,
+        -86.50532032941677,
+        24.01409824083091,
+        -1.231739572450155,
+        0.1208650973866179e-2,
+        -0.5395239384953e-5
+      ];
+      let y = x;
+      let t = x + 5.5;
+      t -= (x + 0.5) * Math.log(t);
+      let s = 1.000000000190015;
+      for (const v of c) {
+        s += v / ++y;
+      }
+      return -t + Math.log((2.5066282746310005 * s) / x);
+    }
+
+    function gammaQ(a, x) {
+      if (x <= 0) return 1;
+      if (x < a + 1) {
+        let sum = 1 / a;
+        let del = sum;
+        let ap = a;
+        for (let i = 0; i < 500; i++) {
+          ap++;
+          del *= x / ap;
+          sum += del;
+          if (Math.abs(del) < Math.abs(sum) * 1e-12) break;
+        }
+        return 1 - sum * Math.exp(-x + a * Math.log(x) - gammaln(a));
+      }
+      let b = x + 1 - a;
+      let c = 1e300;
+      let d = 1 / b;
+      let h = d;
+      for (let i = 1; i < 500; i++) {
+        const an = -i * (i - a);
+        b += 2;
+        d = an * d + b;
+        if (Math.abs(d) < 1e-300) d = 1e-300;
+        c = b + an / c;
+        if (Math.abs(c) < 1e-300) c = 1e-300;
+        d = 1 / d;
+        const del = d * c;
+        h *= del;
+        if (Math.abs(del - 1) < 1e-12) break;
+      }
+      return Math.exp(-x + a * Math.log(x) - gammaln(a)) * h;
+    }
+
+    /* --- Render UI --- */
+    function render() {
+      const total = spins.length;
+      document.getElementById('exampleBadge').hidden = !isExample;
+      document.getElementById('exampleNote').hidden = !isExample;
+
+      const counts = new Array(37).fill(0);
+      spins.forEach((s) => counts[s]++);
+
+      document.querySelectorAll('.n .c').forEach((el) => {
+        const k = Number(el.dataset.c);
+        el.textContent = counts[k] || '';
+      });
+
+      // Recent Spins
+      const recentEl = document.getElementById('recent');
+      recentEl.innerHTML = '';
+      if (!total) {
+        recentEl.innerHTML = '<span class="note">No spins yet. Tap a number on the board when the ball lands.</span>';
+      } else {
+        spins.slice(-30).reverse().forEach((s) => {
+          const chip = document.createElement('div');
+          chip.className = 'chip ' + getColor(s);
+          chip.textContent = s;
+          recentEl.appendChild(chip);
+        });
+      }
+      document.getElementById('recentNote').textContent = total ? `last ${Math.min(30, total)}, newest first` : '';
+
+      // KPIs
+      document.getElementById('kSpins').textContent = total;
+      let bestStreak = 0;
+      let currentStreak = 0;
+      let prevColor = null;
+
+      spins.forEach((s) => {
+        const c = getColor(s);
+        if (c !== 'z' && c === prevColor) {
+          currentStreak++;
+        } else {
+          currentStreak = c === 'z' ? 0 : 1;
+        }
+        prevColor = c === 'z' ? null : c;
+        bestStreak = Math.max(bestStreak, currentStreak);
+      });
+
+      document.getElementById('kStreak').textContent = total ? bestStreak : '–';
+      const lastZeroIdx = spins.lastIndexOf(0);
+      document.getElementById('kZero').textContent = total ? (lastZeroIdx < 0 ? `${total}+` : total - 1 - lastZeroIdx) : '–';
+
+      // Breakdown Table
+      const groups = [
+        ['Red', (s) => getColor(s) === 'r', 18],
+        ['Black', (s) => getColor(s) === 'b', 18],
+        ['Zero', (s) => s === 0, 1],
+        ['Odd', (s) => s > 0 && s % 2 === 1, 18],
+        ['Even', (s) => s > 0 && s % 2 === 0, 18],
+        ['1–18', (s) => s >= 1 && s <= 18, 18],
+        ['19–36', (s) => s >= 19, 18],
+        ['1st dozen', (s) => s >= 1 && s <= 12, 12],
+        ['2nd dozen', (s) => s >= 13 && s <= 24, 12],
+        ['3rd dozen', (s) => s >= 25, 12]
+      ];
+
+      document.getElementById('tbl').innerHTML = groups
+        .map(([name, filterFn, pockets]) => {
+          const hits = spins.filter(filterFn).length;
+          const actual = total ? hits / total : 0;
+          const expected = pockets / 37;
+          const diff = actual - expected;
+          const diffClass = !total ? '' : diff >= 0 ? 'pos' : 'neg';
+          const diffText = total ? (diff >= 0 ? '+' : '') + (diff * 100).toFixed(1) : '–';
+          return `<tr>
+            <td>${name}</td>
+            <td>${hits}</td>
+            <td>${total ? formatPct(actual) : '–'}</td>
+            <td>${formatPct(expected)}</td>
+            <td class="${diffClass}">${diffText}</td>
+          </tr>`;
+        })
+        .join('');
+
+      // Histogram Bars
+      const barsEl = document.getElementById('bars');
+      barsEl.querySelectorAll('.bar').forEach((b) => b.remove());
+      const expectedHits = total / 37;
+      const maxBar = Math.max(expectedHits * 1.6, ...counts, 1);
+
+      counts.forEach((count, i) => {
+        const bar = document.createElement('div');
+        bar.className = 'bar ' + getColor(i);
+        bar.style.height = (count / maxBar) * 100 + '%';
+        bar.title = `${i}: ${count} hits`;
+        barsEl.appendChild(bar);
+      });
+
+      document.getElementById('expline').style.bottom = (expectedHits / maxBar) * 100 + '%';
+      document.getElementById('barlab').innerHTML = counts.map((_, i) => `<span>${i}</span>`).join('');
+
+      // Hot / Cold Numbers
+      const sortedCounts = counts.map((c, i) => [i, c]).sort((a, b) => b[1] - a[1]);
+      const renderChip = ([num, count]) => `<div class="chip ${getColor(num)}" title="${count} hits">${num}</div>`;
+
+      document.getElementById('hot').innerHTML = total ? sortedCounts.slice(0, 5).map(renderChip).join('') : '<span class="note">–</span>';
+      document.getElementById('cold').innerHTML = total ? sortedCounts.slice(-5).reverse().map(renderChip).join('') : '<span class="note">–</span>';
+
+      // Chi-Square Verdict
+      const verdictEl = document.getElementById('verdict');
+      if (total < 37) {
+        verdictEl.textContent = `Log at least 37 spins to run the test (${total} so far).`;
+      } else {
+        let chiSq = 0;
+        counts.forEach((c) => {
+          chiSq += (c - expectedHits) ** 2 / expectedHits;
+        });
+        const pVal = gammaQ(18, chiSq / 2);
+        let msg = `χ² = ${chiSq.toFixed(1)} on 36 degrees of freedom, p = ${pVal.toFixed(3)}. `;
+        if (total < 185) {
+          msg += 'Too few spins for a reliable answer, but so far ';
+        }
+        msg +=
+          pVal < 0.01
+            ? 'the spread is unusual. Keep logging: with real bias it stays low, with luck it drifts back up. Either way it does not tell you the next number.'
+            : 'this looks exactly like a fair random wheel. Hot and cold numbers here are just noise.';
+        verdictEl.textContent = msg;
+      }
+    }
+
+    /* --- Tabs Navigation --- */
+    document.querySelectorAll('.tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', t === tab));
+        document.querySelectorAll('[data-pane]').forEach((pane) => {
+          pane.hidden = pane.dataset.pane !== tab.dataset.tab;
+        });
+      });
+    });
+
+    /* --- Target Simulator --- */
+    const BET_TYPES = {
+      red: [18 / 37, 1],
+      dozen: [12 / 37, 2],
+      single: [1 / 37, 35]
+    };
+
+    function simulateSession(bank, goal, bet, type, isBold) {
+      const [prob, payout] = BET_TYPES[type];
+      let spinsCount = 0;
+      while (bank > 0 && bank < goal && spinsCount < 200000) {
+        const stake = isBold ? Math.min(bank, Math.ceil((goal - bank) / payout)) : Math.min(bet, bank);
+        if (Math.random() < prob) {
+          bank += stake * payout;
+        } else {
+          bank -= stake;
+        }
+        spinsCount++;
+      }
+      return [bank >= goal, spinsCount];
+    }
+
+    document.getElementById('runTarget').addEventListener('click', () => {
+      const bank = Number(document.getElementById('tBank').value);
+      const goal = Number(document.getElementById('tGoal').value);
+      const bet = Number(document.getElementById('tBet').value);
+      const type = document.getElementById('tType').value;
+      const out = document.getElementById('tOut');
+
+      if (!(bank > 0 && goal > bank && bet > 0)) {
+        out.innerHTML = '<p class="note">Goal must be bigger than starting cash, and all amounts above 0.</p>';
+        return;
+      }
+
+      const trials = 10000;
+      let flatWins = 0, flatSpins = 0;
+      let boldWins = 0, boldSpins = 0;
+
+      for (let i = 0; i < trials; i++) {
+        const [fWin, fSpins] = simulateSession(bank, goal, bet, type, false);
+        flatWins += fWin;
+        flatSpins += fSpins;
+
+        const [bWin, bSpins] = simulateSession(bank, goal, bet, type, true);
+        boldWins += bWin;
+        boldSpins += bSpins;
+      }
+
+      let exactHtml = '';
+      if (type === 'red' && bank % bet === 0 && goal % bet === 0) {
+        const r = 19 / 18;
+        const i = bank / bet;
+        const N = goal / bet;
+        const exactProb = (1 - r ** i) / (1 - r ** N);
+        exactHtml = `<div class="kpi">
+          <div class="v">${formatPct(exactProb)}</div>
+          <div class="l">exact gambler's-ruin formula (flat)</div>
+        </div>`;
+      }
+
+      out.innerHTML = `
+        <div class="kpi">
+          <div class="v">${formatPct(flatWins / trials)}</div>
+          <div class="l">reach goal with flat ${formatNum(bet)} bets · avg ${formatNum(flatSpins / trials)} spins</div>
+        </div>
+        <div class="kpi">
+          <div class="v pos">${formatPct(boldWins / trials)}</div>
+          <div class="l">reach goal with bold play · avg ${(boldSpins / trials).toFixed(1)} spins</div>
+        </div>
+        ${exactHtml}
+        <div class="kpi">
+          <div class="v">${formatPct(bank / goal)}</div>
+          <div class="l">what a fair game (no zero) would give you</div>
+        </div>`;
+    });
+
+    /* --- Martingale Simulator --- */
+    document.getElementById('runMart').addEventListener('click', () => {
+      const startBank = Number(document.getElementById('mBank').value);
+      const baseBet = Number(document.getElementById('mBase').value);
+      const maxBet = Number(document.getElementById('mMax').value);
+      const maxSpins = Math.min(5000, Number(document.getElementById('mSpins').value));
+      const out = document.getElementById('mOut');
+
+      if (!(startBank > 0 && baseBet > 0 && maxBet >= baseBet && maxSpins > 0)) {
+        out.innerHTML = '<p class="note">Check the numbers: table max must be at least the base bet.</p>';
+        return;
+      }
+
+      const players = 2000;
+      const winProb = 18 / 37;
+      let busted = 0;
+      let endedUp = 0;
+      let totalFinalBank = 0;
+      const samplePaths = [];
+
+      for (let k = 0; k < players; k++) {
+        let bank = startBank;
+        let currentBet = baseBet;
+        const path = k < 30 ? [bank] : null;
+
+        for (let s = 0; s < maxSpins && bank > 0; s++) {
+          const stake = Math.min(currentBet, bank, maxBet);
+          if (Math.random() < winProb) {
+            bank += stake;
+            currentBet = baseBet;
+          } else {
+            bank -= stake;
+            currentBet *= 2;
+            if (currentBet > maxBet) currentBet = baseBet;
+          }
+          if (path) path.push(bank);
+        }
+
+        if (bank <= 0) busted++;
+        if (bank > startBank) endedUp++;
+        totalFinalBank += bank;
+        if (path) samplePaths.push(path);
+      }
+
+      const avgNet = totalFinalBank / players - startBank;
+      out.innerHTML = `
+        <div class="kpi">
+          <div class="v pos">${formatPct(endedUp / players)}</div>
+          <div class="l">ended ahead</div>
+        </div>
+        <div class="kpi">
+          <div class="v neg">${formatPct(busted / players)}</div>
+          <div class="l">went completely broke</div>
+        </div>
+        <div class="kpi">
+          <div class="v ${avgNet >= 0 ? 'pos' : 'neg'}">${(avgNet >= 0 ? '+' : '') + formatNum(avgNet)}</div>
+          <div class="l">average result per player</div>
+        </div>`;
+
+      drawMartingaleChart(samplePaths, startBank);
+    });
+
+    function drawMartingaleChart(paths, startBank) {
+      const canvas = document.getElementById('mChart');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const pad = 8;
+
+      ctx.clearRect(0, 0, w, h);
+
+      let maxVal = startBank * 1.2;
+      paths.forEach((p) => p.forEach((v) => { if (v > maxVal) maxVal = v; }));
+      const maxLen = Math.max(...paths.map((p) => p.length));
+
+      const mapX = (i) => pad + (i / (maxLen - 1 || 1)) * (w - 2 * pad);
+      const mapY = (v) => h - pad - (v / maxVal) * (h - 2 * pad);
+
+      // Baseline reference
+      ctx.strokeStyle = '#dcb75e';
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(pad, mapY(startBank));
+      ctx.lineTo(w - pad, mapY(startBank));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#9bb8a9';
+      ctx.font = '12px "IBM Plex Mono", monospace';
+      ctx.fillText('start ' + formatNum(startBank), pad + 4, mapY(startBank) - 6);
+
+      // Player bankroll trajectories
+      paths.forEach((p) => {
+        const finalVal = p[p.length - 1];
+        ctx.strokeStyle =
+          finalVal <= 0
+            ? 'rgba(255, 138, 128, 0.75)'
+            : finalVal > startBank
+            ? 'rgba(95, 211, 148, 0.6)'
+            : 'rgba(233, 241, 236, 0.35)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        p.forEach((v, i) => {
+          if (i === 0) ctx.moveTo(mapX(i), mapY(v));
+          else ctx.lineTo(mapX(i), mapY(v));
+        });
+        ctx.stroke();
+      });
+    }
+
+    // Initialize
+    loadState();
+    render();
+    document.getElementById('runTarget').click();
+    document.getElementById('runMart').click();
+  })();
 </script>
-
-</body></html>
+</body>
+</html>
